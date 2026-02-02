@@ -1,0 +1,192 @@
+// 쟈그라 슬롯 - script.js
+(() => {
+  const symbols = ['🍒','🍋','🔔','⭐','🍀','7️⃣'];
+  // 페이아웃: [tripleMultiplier, doubleMultiplier]
+  const payouts = {
+    '🍒':[10,2],
+    '🍋':[8,2],
+    '🔔':[15,3],
+    '⭐':[20,4],
+    '🍀':[5,1],
+    '7️⃣':[100,10]
+  };
+
+  const balanceEl = document.getElementById('balance');
+  const betEl = document.getElementById('bet');
+  const msgEl = document.getElementById('message');
+  const spinBtn = document.getElementById('spinBtn');
+  const maxBtn = document.getElementById('maxBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const reelEls = [0,1,2].map(i => document.getElementById('reel'+i));
+
+  let balance = loadNumber('jg_balance', 1000);
+  let spinning = false;
+
+  function saveNumber(key, n){
+    localStorage.setItem(key, String(n));
+  }
+  function loadNumber(key, fallback){
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : Number(v);
+  }
+
+  function setBalance(n){
+    balance = Math.max(0, Math.floor(n));
+    saveNumber('jg_balance', balance);
+    balanceEl.textContent = balance.toLocaleString();
+  }
+
+  function randInt(n){ return Math.floor(Math.random()*n); }
+
+  function spinOnce() {
+    if (spinning) return;
+    const bet = Math.max(1, Math.floor(Number(betEl.value) || 1));
+    if (bet > balance) {
+      showMessage('잔액이 부족합니다.');
+      return;
+    }
+    setBalance(balance - bet);
+    spinning = true;
+    spinBtn.disabled = true;
+    msgEl.textContent = '';
+
+    // 애니메이션: 각 릴을 빠르게 순환시키고 순서대로 멈춤
+    const final = [];
+    const intervals = [];
+    reelEls.forEach((el,i) => {
+      el.classList.add('spin');
+      let idx = randInt(symbols.length);
+      el.textContent = symbols[idx];
+      intervals[i] = setInterval(()=> {
+        idx = (idx + 1) % symbols.length;
+        el.textContent = symbols[idx];
+      }, 80 - i*10);
+      // 결정될 심볼 랜덤 선택
+      final[i] = symbols[randInt(symbols.length)];
+    });
+
+    // 멈추는 타이밍
+    const stopDelays = [900, 1350, 1800];
+    stopDelays.forEach((d,i) => {
+      setTimeout(()=> {
+        clearInterval(intervals[i]);
+        reelEls[i].classList.remove('spin');
+        reelEls[i].textContent = final[i];
+        // 작은 튀는 효과
+        reelEls[i].animate([{transform:'translateY(-6px)'},{transform:'translateY(0)'}],
+          {duration:160, easing:'ease-out'});
+        if (i === 2) {
+          // 모두 멈춤
+          setTimeout(()=> {
+            resolveSpin(final, bet);
+            spinning = false;
+            spinBtn.disabled = false;
+          }, 120);
+        }
+      }, d);
+    });
+  }
+
+  function countMatches(arr) {
+    // returns object {symbol:count}
+    const map = {};
+    arr.forEach(s => map[s] = (map[s]||0)+1);
+    return map;
+  }
+
+  function resolveSpin(finalSymbols, bet) {
+    const counts = countMatches(finalSymbols);
+    // check for triple first
+    let payout = 0;
+    let reason = '';
+    // triple
+    for (const s of symbols) {
+      if (counts[s] === 3) {
+        const mult = payouts[s][0];
+        payout = bet * mult;
+        reason = `세 개 ${s} → ${mult}x`;
+        break;
+      }
+    }
+    if (payout === 0) {
+      // two of a kind
+      for (const s of symbols) {
+        if (counts[s] === 2) {
+          const mult = payouts[s][1];
+          payout = bet * mult;
+          reason = `두 개 ${s} → ${mult}x`;
+          break;
+        }
+      }
+    }
+    if (payout === 0) {
+      // 작은 보상: 특별 조합(예: 첫=7, 둘=7 다르면) 혹은 0
+      reason = '꽝';
+    }
+
+    if (payout > 0) {
+      // 보상 지급
+      setBalance(balance + payout);
+      showMessage(`획득 ${payout} 코인! (${reason})`);
+      // 간단한 축하 효과
+      flashReels();
+    } else {
+      showMessage(`꽝! ${reason}`);
+    }
+    saveHistory({time:Date.now(), result: finalSymbols, bet, payout});
+  }
+
+  function showMessage(t){
+    msgEl.textContent = t;
+    setTimeout(()=> {
+      if (msgEl.textContent === t) msgEl.textContent = '';
+    }, 3500);
+  }
+
+  function flashReels(){
+    reelEls.forEach((el,i) => {
+      el.animate([{boxShadow:'0 6px 30px rgba(255,200,60,0.0)'},{boxShadow:'0 12px 40px rgba(255,200,60,0.45)'}],
+        {duration:450, direction:'alternate', iterations:2});
+    });
+  }
+
+  function saveHistory(entry){
+    const hist = JSON.parse(localStorage.getItem('jg_history') || '[]');
+    hist.unshift(entry);
+    if (hist.length > 30) hist.pop();
+    localStorage.setItem('jg_history', JSON.stringify(hist));
+  }
+
+  // 초기화 버튼
+  resetBtn.addEventListener('click', ()=> {
+    if (confirm('잔액과 기록을 초기화하시겠어요?')) {
+      localStorage.removeItem('jg_balance');
+      localStorage.removeItem('jg_history');
+      setBalance(1000);
+      showMessage('초기화 완료 (1000 코인)');
+    }
+  });
+
+  // max 버튼
+  maxBtn.addEventListener('click', ()=> {
+    betEl.value = Math.max(1, balance);
+  });
+
+  spinBtn.addEventListener('click', spinOnce);
+
+  // 엔터로 스핀
+  betEl.addEventListener('keydown', (e)=> {
+    if (e.key === 'Enter') spinOnce();
+  });
+
+  // 초기 표시
+  setBalance(balance);
+
+  // 접근성: 키보드 단축키 S 스핀, R 리셋
+  document.addEventListener('keydown', (e)=>{
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key.toLowerCase() === 's') spinOnce();
+    if (e.key.toLowerCase() === 'r') resetBtn.click();
+  });
+
+})();
