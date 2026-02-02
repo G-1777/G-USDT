@@ -1,7 +1,164 @@
-// 쟈그라 슬롯 - script.js
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>쟈그라 - 웹 슬롯머신 (플레이어블)</title>
+  <style>
+:root{
+  --bg: #0f1724;
+  --card: #0b1220;
+  --accent: #ffcc33;
+  --muted: #9aa5b1;
+  --glass: rgba(255,255,255,0.03);
+  --green: #4ade80;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  font-family:Inter, Noto Sans KR, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  background: linear-gradient(180deg,#071025 0%, #0b1630 100%);
+  color:#e6eef6;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+}
+.container{
+  width:100%;
+  max-width:760px;
+  background:linear-gradient(180deg,var(--card), rgba(11,18,32,0.9));
+  border-radius:12px;
+  padding:20px;
+  box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+  border:1px solid rgba(255,255,255,0.03);
+}
+h1{
+  margin:0 0 12px 0;
+  font-size:28px;
+  color:var(--accent);
+  letter-spacing:1px;
+}
+.status{
+  display:flex;
+  gap:12px;
+  align-items:center;
+  margin-bottom:16px;
+  flex-wrap:wrap;
+}
+.status input{
+  width:100px;
+  padding:6px 8px;
+  border-radius:6px;
+  border:1px solid rgba(255,255,255,0.06);
+  background:var(--glass);
+  color:inherit;
+}
+.machine{
+  display:flex;
+  gap:12px;
+  justify-content:center;
+  margin:12px 0 16px 0;
+}
+.reel{
+  width:140px;
+  height:140px;
+  border-radius:12px;
+  background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:56px;
+  box-shadow: inset 0 -6px 20px rgba(0,0,0,0.5), 0 6px 20px rgba(0,0,0,0.6);
+  border:1px solid rgba(255,255,255,0.03);
+  transition: transform .15s ease;
+  user-select:none;
+}
+.reel.spin{
+  transform: translateY(-6px) scale(1.02);
+}
+.controls{
+  display:flex;
+  gap:10px;
+  justify-content:center;
+  margin-bottom:12px;
+  flex-wrap:wrap;
+}
+button{
+  padding:10px 16px;
+  border-radius:8px;
+  border:0;
+  cursor:pointer;
+  font-weight:600;
+  background:linear-gradient(180deg, #1f2937, #0f1724);
+  color:#f8fafc;
+  box-shadow: 0 6px 18px rgba(2,6,23,0.5);
+}
+button:active{transform:translateY(1px)}
+#spinBtn{background:linear-gradient(180deg,#ffb84d,#ff7a00); color:#111}
+#maxBtn{background:linear-gradient(180deg,#34d399,#10b981); color:#042}
+#resetBtn{background:linear-gradient(180deg,#94a3b8,#64748b); color:#051024}
+.paytable{
+  margin-top:8px;
+  color:var(--muted);
+  font-size:14px;
+}
+footer{
+  margin-top:14px;
+  font-size:13px;
+  color:#94a3b8;
+  text-align:right;
+}
+#message{
+  color:var(--green);
+  font-weight:700;
+}
+@media(max-width:540px){
+  .reel{width:92px;height:92px;font-size:36px}
+  .container{padding:12px}
+}
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>쟈그라 슬롯</h1>
+
+    <section class="status">
+      <div>잔액: <span id="balance">--</span> 코인</div>
+      <div>베팅: <input id="bet" type="number" min="1" value="10"> 코인</div>
+      <div>총판정: <span id="message"></span></div>
+    </section>
+
+    <section class="machine">
+      <div class="reel" id="reel0">?</div>
+      <div class="reel" id="reel1">?</div>
+      <div class="reel" id="reel2">?</div>
+    </section>
+
+    <section class="controls">
+      <button id="spinBtn">SPIN</button>
+      <button id="maxBtn">올인</button>
+      <button id="resetBtn">초기화</button>
+    </section>
+
+    <section class="paytable">
+      <h2>페이아웃 테이블</h2>
+      <ul>
+        <li>세 개가 같음: 심볼에 따라 50x ~ 5x</li>
+        <li>두 개가 같음: 심볼에 따라 5x ~ 1x</li>
+        <li>7️⃣(세 개): 100x (잭팟)</li>
+      </ul>
+      <small>모든 배팅은 예시입니다 — 실제 현금 사용 금지</small>
+    </section>
+
+    <footer>저장: 로컬 (가상 코인) · 만든이: 쟈그라 템플릿</footer>
+  </main>
+
+  <script>
+/* 쟈그라 슬롯 - 단일 파일 (오디오 합성 포함) */
 (() => {
   const symbols = ['🍒','🍋','🔔','⭐','🍀','7️⃣'];
-  // 페이아웃: [tripleMultiplier, doubleMultiplier]
   const payouts = {
     '🍒':[10,2],
     '🍋':[8,2],
@@ -22,9 +179,68 @@
   let balance = loadNumber('jg_balance', 1000);
   let spinning = false;
 
-  function saveNumber(key, n){
-    localStorage.setItem(key, String(n));
+  // --- Audio (Web Audio API, 합성 사운드) ---
+  let audioCtx = null;
+  let spinTickerHandle = null;
+
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   }
+
+  function playBeep(freq=440, dur=0.08, type='sine', vol=0.12) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(now);
+    o.stop(now + dur + 0.02);
+  }
+
+  function playClick() { playBeep(880, 0.06, 'square', 0.08); }
+
+  function startSpinLoop() {
+    if (!audioCtx) return;
+    if (spinTickerHandle) clearInterval(spinTickerHandle);
+    spinTickerHandle = setInterval(()=> {
+      const f = 220 + Math.random()*120;
+      playBeep(f, 0.05, 'triangle', 0.06);
+    }, 90);
+  }
+  function stopSpinLoop() {
+    if (spinTickerHandle) {
+      clearInterval(spinTickerHandle);
+      spinTickerHandle = null;
+      playBeep(300, 0.05, 'sine', 0.06);
+    }
+  }
+
+  function playReelStop(index, finalSymbol) {
+    const base = 480 + index*110;
+    const bonus = finalSymbol === '7️⃣' ? 220 : 0;
+    playBeep(base + bonus, 0.12, 'square', 0.16);
+  }
+
+  function playWinSequence() {
+    if (!audioCtx) return;
+    const notes = [660, 880, 1040];
+    notes.forEach((n,i) => setTimeout(()=> playBeep(n, 0.12, 'sine', 0.12), i*120));
+  }
+
+  function playJackpotSequence() {
+    if (!audioCtx) return;
+    const seq = [880, 1040, 1240, 1560];
+    seq.forEach((n,i) => setTimeout(()=> playBeep(n, 0.16, 'sawtooth', 0.14), i*160));
+    setTimeout(()=> playBeep(600, 0.4, 'sine', 0.18), seq.length*160 + 80);
+  }
+
+  // --- 저장/유틸 ---
+  function saveNumber(key, n){ localStorage.setItem(key, String(n)); }
   function loadNumber(key, fallback){
     const v = localStorage.getItem(key);
     return v === null ? fallback : Number(v);
@@ -45,12 +261,20 @@
       showMessage('잔액이 부족합니다.');
       return;
     }
+
+    initAudio();
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(()=>{/* ignore */});
+    }
+
+    playClick();
+    startSpinLoop();
+
     setBalance(balance - bet);
     spinning = true;
     spinBtn.disabled = true;
     msgEl.textContent = '';
 
-    // 애니메이션: 각 릴을 빠르게 순환시키고 순서대로 멈춤
     const final = [];
     const intervals = [];
     reelEls.forEach((el,i) => {
@@ -61,22 +285,21 @@
         idx = (idx + 1) % symbols.length;
         el.textContent = symbols[idx];
       }, 80 - i*10);
-      // 결정될 심볼 랜덤 선택
       final[i] = symbols[randInt(symbols.length)];
     });
 
-    // 멈추는 타이밍
     const stopDelays = [900, 1350, 1800];
     stopDelays.forEach((d,i) => {
       setTimeout(()=> {
         clearInterval(intervals[i]);
         reelEls[i].classList.remove('spin');
         reelEls[i].textContent = final[i];
-        // 작은 튀는 효과
         reelEls[i].animate([{transform:'translateY(-6px)'},{transform:'translateY(0)'}],
           {duration:160, easing:'ease-out'});
+        playReelStop(i, final[i]);
+
         if (i === 2) {
-          // 모두 멈춤
+          stopSpinLoop();
           setTimeout(()=> {
             resolveSpin(final, bet);
             spinning = false;
@@ -88,7 +311,6 @@
   }
 
   function countMatches(arr) {
-    // returns object {symbol:count}
     const map = {};
     arr.forEach(s => map[s] = (map[s]||0)+1);
     return map;
@@ -96,20 +318,19 @@
 
   function resolveSpin(finalSymbols, bet) {
     const counts = countMatches(finalSymbols);
-    // check for triple first
     let payout = 0;
     let reason = '';
-    // triple
+    let isJackpot = false;
     for (const s of symbols) {
       if (counts[s] === 3) {
         const mult = payouts[s][0];
         payout = bet * mult;
         reason = `세 개 ${s} → ${mult}x`;
+        if (s === '7️⃣') isJackpot = true;
         break;
       }
     }
     if (payout === 0) {
-      // two of a kind
       for (const s of symbols) {
         if (counts[s] === 2) {
           const mult = payouts[s][1];
@@ -119,17 +340,18 @@
         }
       }
     }
-    if (payout === 0) {
-      // 작은 보상: 특별 조합(예: 첫=7, 둘=7 다르면) 혹은 0
-      reason = '꽝';
-    }
+    if (payout === 0) reason = '꽝';
 
     if (payout > 0) {
-      // 보상 지급
       setBalance(balance + payout);
       showMessage(`획득 ${payout} 코인! (${reason})`);
-      // 간단한 축하 효과
-      flashReels();
+      if (isJackpot) {
+        playJackpotSequence();
+        flashReels(true);
+      } else {
+        playWinSequence();
+        flashReels(false);
+      }
     } else {
       showMessage(`꽝! ${reason}`);
     }
@@ -143,10 +365,18 @@
     }, 3500);
   }
 
-  function flashReels(){
+  function flashReels(jackpot=false){
     reelEls.forEach((el,i) => {
-      el.animate([{boxShadow:'0 6px 30px rgba(255,200,60,0.0)'},{boxShadow:'0 12px 40px rgba(255,200,60,0.45)'}],
-        {duration:450, direction:'alternate', iterations:2});
+      if (jackpot) {
+        el.animate([
+          {boxShadow:'0 6px 30px rgba(255,200,60,0.0)'},
+          {boxShadow:'0 18px 60px rgba(255,200,60,0.65)'},
+          {boxShadow:'0 6px 30px rgba(255,200,60,0.0)'}
+        ], {duration:800, iterations:2});
+      } else {
+        el.animate([{boxShadow:'0 6px 30px rgba(255,200,60,0.0)'},{boxShadow:'0 12px 40px rgba(255,200,60,0.45)'}],
+          {duration:450, direction:'alternate', iterations:2});
+      }
     });
   }
 
@@ -157,36 +387,37 @@
     localStorage.setItem('jg_history', JSON.stringify(hist));
   }
 
-  // 초기화 버튼
   resetBtn.addEventListener('click', ()=> {
     if (confirm('잔액과 기록을 초기화하시겠어요?')) {
       localStorage.removeItem('jg_balance');
       localStorage.removeItem('jg_history');
       setBalance(1000);
       showMessage('초기화 완료 (1000 코인)');
+      initAudio(); if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      playClick();
     }
   });
 
-  // max 버튼
   maxBtn.addEventListener('click', ()=> {
     betEl.value = Math.max(1, balance);
+    initAudio(); if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    playClick();
   });
 
   spinBtn.addEventListener('click', spinOnce);
 
-  // 엔터로 스핀
   betEl.addEventListener('keydown', (e)=> {
     if (e.key === 'Enter') spinOnce();
   });
 
-  // 초기 표시
-  setBalance(balance);
-
-  // 접근성: 키보드 단축키 S 스핀, R 리셋
   document.addEventListener('keydown', (e)=>{
     if (e.target.tagName === 'INPUT') return;
     if (e.key.toLowerCase() === 's') spinOnce();
     if (e.key.toLowerCase() === 'r') resetBtn.click();
   });
 
+  setBalance(balance);
 })();
+  </script>
+</body>
+</html>
